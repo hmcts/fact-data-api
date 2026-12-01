@@ -9,7 +9,7 @@ import java.util.List;
 public record OsNamesData(List<Result> results) {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Result(@JsonProperty("GAZETTEER_ENTRY") Entry entry) { }
+    public record Result(@JsonProperty("GAZETTEER_ENTRY") Entry entry) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Entry(
@@ -17,5 +17,5 @@ public record OsNamesData(List<Result> results) {
         @JsonProperty("LOCAL_TYPE") String localType,
         @JsonProperty("GEOMETRY_X") Double x,
         @JsonProperty("GEOMETRY_Y") Double y
-    ) { }
+    ) {}
 }

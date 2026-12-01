@@ -9,23 +9,33 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 import uk.gov.hmcts.reform.fact.data.api.audit.AuditUserContext;
+import uk.gov.hmcts.reform.fact.data.api.entities.Court;
+import uk.gov.hmcts.reform.fact.data.api.entities.CourtAddress;
+import uk.gov.hmcts.reform.fact.data.api.entities.Region;
+import uk.gov.hmcts.reform.fact.data.api.entities.ServiceCentre;
+import uk.gov.hmcts.reform.fact.data.api.entities.ServiceCentreAddress;
+import uk.gov.hmcts.reform.fact.data.api.entities.types.AddressType;
 import uk.gov.hmcts.reform.fact.data.api.os.OsData;
 import uk.gov.hmcts.reform.fact.data.api.os.OsDpa;
 import uk.gov.hmcts.reform.fact.data.api.os.OsFeignClient;
 import uk.gov.hmcts.reform.fact.data.api.os.OsLpi;
 import uk.gov.hmcts.reform.fact.data.api.os.OsNamesData;
 import uk.gov.hmcts.reform.fact.data.api.os.OsResult;
+import uk.gov.hmcts.reform.fact.data.api.repositories.CourtAddressRepository;
+import uk.gov.hmcts.reform.fact.data.api.repositories.CourtRepository;
+import uk.gov.hmcts.reform.fact.data.api.repositories.RegionRepository;
+import uk.gov.hmcts.reform.fact.data.api.repositories.ServiceCentreAddressRepository;
+import uk.gov.hmcts.reform.fact.data.api.repositories.ServiceCentreRepository;
 import uk.gov.hmcts.reform.fact.data.api.security.AuthService;
 
+import java.math.BigDecimal;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,16 +56,34 @@ class NamesPostcodeAddressIntegrationTest {
 
     @Autowired
     private MockMvc mvc;
+
     @Autowired
     private ObjectMapper mapper;
+
     @Autowired
-    private JdbcTemplate jdbc;
+    private CourtRepository courtRepository;
+
+    @Autowired
+    private ServiceCentreRepository serviceCentreRepository;
+
+    @Autowired
+    private RegionRepository regionRepository;
+
+    @Autowired
+    private CourtAddressRepository courtAddressRepository;
+
+    @Autowired
+    private ServiceCentreAddressRepository serviceCentreAddressRepository;
+
     @Autowired
     private EntityManager entityManager;
+
     @Autowired
     private AuditUserContext auditUserContext;
+
     @MockitoBean
     private OsFeignClient osFeignClient;
+
     @MockitoBean
     private AuthService authService;
 
@@ -127,35 +155,65 @@ class NamesPostcodeAddressIntegrationTest {
 
     private String manualAddress(String locationType, UUID locationId, String addressLine1) {
         // Client-supplied coordinates must be replaced by the server's lookup.
-        return mapper.writeValueAsString(Map.of(
-            "courts".equals(locationType) ? "courtId" : "serviceCentreId", locationId,
-            "addressLine1", addressLine1, "townCity", "Edinburgh", "postcode", POSTCODE,
-            "addressType", "VISIT_US", "lat", 0, "lon", 0
-        ));
+        if ("courts".equals(locationType)) {
+            return mapper.writeValueAsString(CourtAddress.builder()
+                .courtId(locationId)
+                .addressLine1(addressLine1)
+                .townCity("Edinburgh")
+                .postcode(POSTCODE)
+                .addressType(AddressType.VISIT_US)
+                .lat(BigDecimal.ZERO)
+                .lon(BigDecimal.ZERO)
+                .build());
+        }
+        return mapper.writeValueAsString(ServiceCentreAddress.builder()
+            .serviceCentreId(locationId)
+            .addressLine1(addressLine1)
+            .townCity("Edinburgh")
+            .postcode(POSTCODE)
+            .addressType(AddressType.VISIT_US)
+            .lat(BigDecimal.ZERO)
+            .lon(BigDecimal.ZERO)
+            .build());
     }
 
     private void assertPersisted(String locationType, UUID addressId, String line, double latitude, double longitude) {
         entityManager.flush();
         entityManager.clear();
-        String table = "courts".equals(locationType) ? "court_address" : "service_centre_address";
-        Map<String, Object> saved = jdbc.queryForMap(
-            "SELECT address_line_1, postcode, lat, lon FROM " + table + " WHERE id = ?", addressId
-        );
-        assertThat(saved.get("address_line_1")).isEqualTo(line);
-        assertThat(saved.get("postcode")).isEqualTo(POSTCODE);
-        assertThat(((Number) saved.get("lat")).doubleValue()).isEqualTo(latitude);
-        assertThat(((Number) saved.get("lon")).doubleValue()).isEqualTo(longitude);
+        if ("courts".equals(locationType)) {
+            CourtAddress saved = courtAddressRepository.findById(addressId).orElseThrow();
+            assertThat(saved.getAddressLine1()).isEqualTo(line);
+            assertThat(saved.getPostcode()).isEqualTo(POSTCODE);
+            assertThat(saved.getLat()).isEqualByComparingTo(BigDecimal.valueOf(latitude));
+            assertThat(saved.getLon()).isEqualByComparingTo(BigDecimal.valueOf(longitude));
+        } else {
+            ServiceCentreAddress saved = serviceCentreAddressRepository.findById(addressId).orElseThrow();
+            assertThat(saved.getAddressLine1()).isEqualTo(line);
+            assertThat(saved.getPostcode()).isEqualTo(POSTCODE);
+            assertThat(saved.getLat()).isEqualByComparingTo(BigDecimal.valueOf(latitude));
+            assertThat(saved.getLon()).isEqualByComparingTo(BigDecimal.valueOf(longitude));
+        }
     }
 
     private UUID createLocation(String locationType) {
-        UUID regionId = UUID.randomUUID();
-        UUID locationId = UUID.randomUUID();
-        jdbc.update("INSERT INTO region (id, name, country) VALUES (?, 'Test Region', 'Scotland')", regionId);
-        String table = "courts".equals(locationType) ? "court" : "service_centre";
-        jdbc.update("INSERT INTO " + table
-            + " (id, name, slug, open, region_id, created_at, last_updated_at)"
-            + " VALUES (?, 'Names Fallback Test', ?, true, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-            locationId, "names-fallback-" + locationId, regionId);
-        return locationId;
+        Region region = regionRepository.saveAndFlush(Region.builder()
+            .name("Names Fallback Test Region")
+            .country("Scotland")
+            .build());
+        String slug = "names-fallback-" + UUID.randomUUID();
+        if ("courts".equals(locationType)) {
+            return courtRepository.saveAndFlush(Court.builder()
+                .name("Names Fallback Test Court")
+                .slug(slug)
+                .open(true)
+                .regionId(region.getId())
+                .build()).getId();
+        }
+        return serviceCentreRepository.saveAndFlush(ServiceCentre.builder()
+            .name("Names Fallback Test Service Centre")
+            .slug(slug)
+            .open(true)
+            .regionId(region.getId())
+            .build()).getId();
     }
 }

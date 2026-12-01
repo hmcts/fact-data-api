@@ -12,6 +12,7 @@ import lombok.NoArgsConstructor;
 public class OsPostcodeMetadata {
     private boolean largeUser;
     private boolean terminated;
+
     /**
      * Indicates an exact OS Names match with usable geometry after Places and ONSPD fallback failed.
      * Named for the required admin action, not small-user classification: Names does not supply user type,

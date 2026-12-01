@@ -55,6 +55,7 @@ public class OsService {
     private static final String ADMIN_DATASETS = "DPA,LPI";
     private static final String ADMIN_LANGUAGE = "EN";
     private static final int ADMIN_PAGE_SIZE = 100;
+    private static final int ADMIN_RADIUS_METRES = 50;
     private static final int MAX_ADMIN_PAGES = 100;
 
     /**
@@ -364,32 +365,37 @@ public class OsService {
     }
 
     private Optional<OsAddressCoordinates> getNamesAddressCoordinates(String postcode) {
-        return getExactNamesPostcode(postcode).flatMap(entry -> {
-            OsData nearby;
-            try {
-                nearby = osFeignClient.getOsRadiusData(
-                    entry.x() + "," + entry.y(), 50, ADMIN_DATASETS, ADMIN_LANGUAGE, 1, "BNG"
-                );
-            } catch (FeignException exception) {
-                throw new OsProcessException("Error calling OS Places radius: " + sanitiseOsException(exception));
-            }
-            return getPageResults(nearby).stream()
-                .filter(Objects::nonNull)
-                .map(this::getResultCoordinates)
-                .flatMap(Optional::stream)
-                .findFirst()
-                .or(() -> {
-                    String sector = toOutwardPlusSingleInwardDigit(postcode);
-                    log.warn(
-                        "No usable OS radius result for recognised postcode {}; using sector {}", postcode, sector
-                    );
-                    return getPageResults(getOsAddressData(sector, true)).stream()
-                        .filter(Objects::nonNull)
-                        .map(this::getResultCoordinates)
-                        .flatMap(Optional::stream)
-                        .findFirst();
-                });
-        });
+        Optional<OsNamesData.Entry> namesEntry = getExactNamesPostcode(postcode);
+        if (namesEntry.isEmpty()) {
+            return Optional.empty();
+        }
+
+        Optional<OsAddressCoordinates> nearbyCoordinates = getFirstCoordinates(getOsRadiusData(namesEntry.get()));
+        if (nearbyCoordinates.isPresent()) {
+            return nearbyCoordinates;
+        }
+
+        String sector = toOutwardPlusSingleInwardDigit(postcode);
+        log.warn("No usable OS radius result for recognised postcode {}; using sector {}", postcode, sector);
+        return getFirstCoordinates(getOsAddressData(sector, true));
+    }
+
+    private OsData getOsRadiusData(OsNamesData.Entry entry) {
+        try {
+            return osFeignClient.getOsRadiusData(
+                entry.x() + "," + entry.y(), ADMIN_RADIUS_METRES, ADMIN_DATASETS, ADMIN_LANGUAGE, 1, "BNG"
+            );
+        } catch (FeignException exception) {
+            throw new OsProcessException("Error calling OS Places radius: " + sanitiseOsException(exception));
+        }
+    }
+
+    private Optional<OsAddressCoordinates> getFirstCoordinates(OsData data) {
+        return getPageResults(data).stream()
+            .filter(Objects::nonNull)
+            .map(this::getResultCoordinates)
+            .flatMap(Optional::stream)
+            .findFirst();
     }
 
     private Optional<OsAddressCoordinates> getResultCoordinates(OsResult result) {
