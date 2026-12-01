@@ -120,6 +120,8 @@ os:
     time-to-live-millis: ${OS_CACHE_TIME_TO_LIVE_MILLIS:3600000}
   endpoint:
     postcode-search: /search/places/v1/postcode
+    names-search: /search/names/v1/find
+    radius-search: /search/places/v1/radius
 
 testingSupport:
   enableApi: ${TESTING_SUPPORT_ENABLE_API:false}

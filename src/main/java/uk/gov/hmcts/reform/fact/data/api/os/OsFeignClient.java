@@ -21,6 +21,22 @@ public interface OsFeignClient {
         @RequestParam("maxresults") int maxResults
     );
 
+    @GetMapping("${os.endpoint.names-search}")
+    OsNamesData getOsNamesPostcodeData(
+        @RequestParam("query") String postcode,
+        @RequestParam("fq") String filter
+    );
+
+    @GetMapping("${os.endpoint.radius-search}")
+    OsData getOsRadiusData(
+        @RequestParam("point") String point,
+        @RequestParam("radius") int radius,
+        @RequestParam("dataset") String dataset,
+        @RequestParam("lr") String language,
+        @RequestParam("maxresults") int maxResults,
+        @RequestParam("srs") String inputSrs
+    );
+
     /**
      * Retrieves one page of DPA and LPI records for the admin address picker.
      *

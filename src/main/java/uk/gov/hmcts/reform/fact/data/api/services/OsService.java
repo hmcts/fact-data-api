@@ -2,6 +2,7 @@ package uk.gov.hmcts.reform.fact.data.api.services;
 
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
@@ -20,6 +21,7 @@ import uk.gov.hmcts.reform.fact.data.api.os.OsFeignClient;
 import uk.gov.hmcts.reform.fact.data.api.os.OsHeader;
 import uk.gov.hmcts.reform.fact.data.api.os.OsLpi;
 import uk.gov.hmcts.reform.fact.data.api.os.OsLocationData;
+import uk.gov.hmcts.reform.fact.data.api.os.OsNamesData;
 import uk.gov.hmcts.reform.fact.data.api.os.OsPostcodeMetadata;
 import uk.gov.hmcts.reform.fact.data.api.os.OsResult;
 import uk.gov.hmcts.reform.fact.data.api.repositories.LocalAuthorityTypeRepository;
@@ -34,6 +36,7 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class OsService {
@@ -206,6 +209,11 @@ public class OsService {
             if (getPostcodeReferenceCoordinates(postcodeReference).isPresent()) {
                 return buildAdminAddressData(Collections.emptyList(), 0, postcodeReference);
             }
+            if (getExactNamesPostcode(formattedPostcode).isPresent()) {
+                OsData data = buildAdminAddressData(Collections.emptyList(), 0, postcodeReference);
+                data.getPostcodeMetadata().setManualEntryRequired(true);
+                return data;
+            }
             throw new InvalidPostcodeException(
                 "No address results returned from OS for postcode %s".formatted(formattedPostcode)
             );
@@ -235,7 +243,8 @@ public class OsService {
      * posted by the browser are checked against OS again before any coordinates are used.
      * Manually entered addresses use the first OS DPA when available, falling back to ONSPD coordinates for a
      * current large-user postcode. A terminated postcode is accepted only for manual entry and uses its historical
-     * ONSPD coordinates when available.
+     * ONSPD coordinates when available. Other recognised postcodes use OS Names and a nearby Places result,
+     * falling back to postcode-sector coordinates when no usable nearby address is returned.
      *
      * @param postcode postcode on the address being saved
      * @param dataset selected OS dataset, if an option was selected
@@ -308,21 +317,88 @@ public class OsService {
                 : Optional.empty();
         }
 
+        Optional<OsAddressCoordinates> osCoordinates;
         try {
             OsDpa firstDpa = osServiceProvider.getObject()
                 .getOsAddressByFullPostcode(formattedPostcode).getResults().getFirst().getDpa();
-            Optional<OsAddressCoordinates> osCoordinates = firstDpa == null
+            osCoordinates = firstDpa == null
                 ? Optional.empty()
                 : toCoordinates(firstDpa.getLat(), firstDpa.getLng());
-            return osCoordinates.or(() -> getPostcodeReferenceCoordinates(postcodeReference));
         } catch (InvalidPostcodeException exception) {
-            Optional<OsAddressCoordinates> postcodeReferenceCoordinates =
-                getPostcodeReferenceCoordinates(postcodeReference);
-            if (postcodeReferenceCoordinates.isPresent()) {
-                return postcodeReferenceCoordinates;
+            Optional<OsAddressCoordinates> fallbackCoordinates = getPostcodeReferenceCoordinates(postcodeReference)
+                .or(() -> getNamesAddressCoordinates(formattedPostcode));
+            if (fallbackCoordinates.isPresent()) {
+                return fallbackCoordinates;
             }
             throw exception;
         }
+        return osCoordinates.or(() -> getPostcodeReferenceCoordinates(postcodeReference))
+            .or(() -> getNamesAddressCoordinates(formattedPostcode));
+    }
+
+    /**
+     * Names uses fuzzy matching, so only an exact postcode result can authorise manual entry.
+     * Geometry is in British National Grid metres, not latitude/longitude.
+     */
+    private Optional<OsNamesData.Entry> getExactNamesPostcode(String postcode) {
+        OsNamesData data;
+        try {
+            data = osFeignClient.getOsNamesPostcodeData(postcode, "LOCAL_TYPE:Postcode");
+        } catch (FeignException exception) {
+            throw new OsProcessException("Error calling OS Names: " + sanitiseOsException(exception));
+        }
+        if (data == null || data.results() == null) {
+            return Optional.empty();
+        }
+        String compactPostcode = postcode.replace(" ", "");
+        return data.results().stream()
+            .filter(Objects::nonNull)
+            .map(OsNamesData.Result::entry)
+            .filter(Objects::nonNull)
+            .filter(entry -> "Postcode".equals(entry.localType()))
+            .filter(entry -> entry.name() != null
+                && compactPostcode.equalsIgnoreCase(entry.name().replaceAll("\\s+", "")))
+            .filter(entry -> entry.x() != null && entry.y() != null
+                && Double.isFinite(entry.x()) && Double.isFinite(entry.y()))
+            .findFirst();
+    }
+
+    private Optional<OsAddressCoordinates> getNamesAddressCoordinates(String postcode) {
+        return getExactNamesPostcode(postcode).flatMap(entry -> {
+            OsData nearby;
+            try {
+                nearby = osFeignClient.getOsRadiusData(
+                    entry.x() + "," + entry.y(), 50, ADMIN_DATASETS, ADMIN_LANGUAGE, 1, "BNG"
+                );
+            } catch (FeignException exception) {
+                throw new OsProcessException("Error calling OS Places radius: " + sanitiseOsException(exception));
+            }
+            return getPageResults(nearby).stream()
+                .filter(Objects::nonNull)
+                .map(this::getResultCoordinates)
+                .flatMap(Optional::stream)
+                .findFirst()
+                .or(() -> {
+                    String sector = toOutwardPlusSingleInwardDigit(postcode);
+                    log.warn(
+                        "No usable OS radius result for recognised postcode {}; using sector {}", postcode, sector
+                    );
+                    return getPageResults(getOsAddressData(sector, true)).stream()
+                        .filter(Objects::nonNull)
+                        .map(this::getResultCoordinates)
+                        .flatMap(Optional::stream)
+                        .findFirst();
+                });
+        });
+    }
+
+    private Optional<OsAddressCoordinates> getResultCoordinates(OsResult result) {
+        Optional<OsAddressCoordinates> dpaCoordinates = result.getDpa() == null
+            ? Optional.empty()
+            : toCoordinates(result.getDpa().getLat(), result.getDpa().getLng());
+        return dpaCoordinates.or(() -> result.getLpi() == null
+            ? Optional.empty()
+            : toCoordinates(result.getLpi().getLat(), result.getLpi().getLng()));
     }
 
     /**

@@ -18,7 +18,10 @@ public class OsClientConfiguration {
     public RequestInterceptor osRequestInterceptor() {
         return template -> {
             template.query("key", osConfigurationProperties.getKey());
-            template.query("output_srs", "WGS84");
+            // Names returns British National Grid geometry and does not support output_srs.
+            if (!template.path().startsWith("/search/names/")) {
+                template.query("output_srs", "WGS84");
+            }
         };
     }
 
