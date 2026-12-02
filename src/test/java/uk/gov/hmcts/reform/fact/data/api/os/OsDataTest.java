@@ -31,7 +31,7 @@ class OsDataTest {
 
         assertThat(objectMapper.readTree(objectMapper.writeValueAsString(data)).get("postcodeMetadata"))
             .isEqualTo(objectMapper.readTree(
-                "{\"largeUser\":%s,\"terminated\":%s}".formatted(largeUser, terminated)
+                "{\"largeUser\":%s,\"terminated\":%s,\"manualEntryRequired\":false}".formatted(largeUser, terminated)
             ));
     }
 }

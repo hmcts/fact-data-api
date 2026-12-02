@@ -217,7 +217,7 @@ The app registration is managed outside this repository. Each environment must p
 
 ## Test commands
 
-Run from repository root.
+Run these commands from the repository root.
 
 ```bash
 ./gradlew test
@@ -231,7 +231,7 @@ Notes:
 
 - `integration` uses Testcontainers (`jdbc:tc:postgresql:17`) and needs Docker running.
 - `smoke` targets `TEST_URL` (defaults to `http://localhost:8989`).
-- `functional` also targets `TEST_URL` and needs extra auth env vars; see `src/functionalTest/README.md`.
+- `functional` also targets `TEST_URL` and requires additional authentication environment variables; see `src/functionalTest/README.md`.
 - CI runs `./gradlew check` on push/PR to `master`.
 
 ## Database migrations (Flyway)
@@ -289,10 +289,31 @@ The admin picker still requires manual entry for terminated postcodes, using his
 coordinates when available.
 
 Successful admin address lookups (`GET /search/address/v1/postcode/{postcode}`) include
-`postcodeMetadata: { "largeUser": true, "terminated": false }`, including when `results` is empty.
-The flags are independent and both can be true. They reflect the reduced ONSPD postcode reference
+`postcodeMetadata: { "largeUser": true, "terminated": false, "manualEntryRequired": false }`, including when `results` is empty.
+The `largeUser` and `terminated` flags are independent and both can be true. They reflect the reduced ONSPD postcode reference
 data; both are false when no reference matches, rather than independently confirming postcode status.
 Classification does not depend on coordinate availability. Other OS data responses omit this metadata.
+
+When neither Places nor the ONSPD reference can resolve an admin postcode, the API checks OS Names
+(`/search/names/v1/find`, filtered to `LOCAL_TYPE:Postcode`). Only an exact postcode match with usable
+British National Grid geometry permits manual entry; fuzzy matches do not validate a postcode. The
+picker then returns empty results with `manualEntryRequired: true`, without classifying the postcode
+as a large-user or terminated postcode. The admin frontend explains that the postcode is recognised
+but no addresses are available, and offers the existing manual-entry form.
+
+The name `manualEntryRequired` describes the admin action needed after this fallback, rather than
+claiming a small-user postcode classification. OS Names does not provide the postcode's user type,
+and ordinary small-user postcodes can return Places addresses normally (for example `RG1 2AA`).
+The flag covers any postcode accepted through the exact Names fallback, regardless of user type.
+It is not a general indicator for every manual-entry case: `largeUser` and `terminated` can also
+require manual entry while `manualEntryRequired` remains false.
+
+On manual save, after the existing Places/ONSPD flow, an exact Names match supplies the centre of a
+50-metre Places radius search (`DPA,LPI`, `maxresults=1`, BNG input, WGS84 output). Usable coordinates
+from the nearby DPA or LPI are stored without changing the manually entered address or postcode. If
+no usable nearby coordinates are returned, the API logs a warning and falls back to the postcode
+sector (for example `EH2 4`). Service failures remain errors. This fallback applies to court and
+service-centre admin address saves; public postcode search behaviour is unchanged.
 
 ### Requirements for public frontend after migration changes
 

@@ -14,13 +14,13 @@ import org.springframework.stereotype.Component;
 @Setter
 public class OsConfigurationProperties {
     /**
-     * API key used to authenticate requests to the OS Places API.
+     * API key used to authenticate requests to the OS APIs.
      */
     @NotBlank
     private String key;
 
     /**
-     * Base URL of the OS Places API.
+     * Base URL of the OS APIs.
      */
     @NotBlank
     private String url = "https://api.os.uk";
@@ -60,5 +60,17 @@ public class OsConfigurationProperties {
          */
         @NotBlank
         private String postcodeSearch = "/search/places/v1/postcode";
+
+        /**
+         * OS Names API postcode search path.
+         */
+        @NotBlank
+        private String namesSearch = "/search/names/v1/find";
+
+        /**
+         * OS Places API radius search path.
+         */
+        @NotBlank
+        private String radiusSearch = "/search/places/v1/radius";
     }
 }
