@@ -11,7 +11,7 @@ def product = "fact"
 def component = "data-api"
 
 withNightlyPipeline(type, product, component) {
-  enableFortifyScan()
+  enableFortifyScan('fact-kv-aat')
 
   afterSuccess('fortify-scan') {
     steps.archiveArtifacts allowEmptyArchive: true, artifacts: '**/Fortify Scan/**/*'
