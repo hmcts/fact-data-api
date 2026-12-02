@@ -66,3 +66,19 @@ In the pipeline, Helm automatically injects environment variables.
 8. **Allure Reporting** - @Feature and @DisplayName annotations for test organization
 9. **No Fixtures** - Each test creates what it needs
 10. **No Cleanup** - Database is wiped between runs in the pipeline
+
+## Names postcode fallback regression
+
+`NamesPostcodeFunctionalTest` uses `EH2 4HH`, a real postcode recognised by OS Names with no
+OS Places DPA/LPI addresses. It verifies manual-entry metadata and create/read/update persistence
+of manually entered court and service-centre addresses with resolved coordinates. These tests need
+the live application, OS access and the admin credentials listed above; they do not skip missing
+prerequisites. If upstream postcode coverage changes, investigate before replacing the postcode.
+
+```bash
+./gradlew functional --tests '*NamesPostcodeFunctionalTest'
+```
+
+`NamesPostcodeAddressIntegrationTest` provides deterministic coverage of the same lookup/save flow
+using Testcontainers PostgreSQL and mocked external OS responses. It additionally covers DPA, LPI
+and empty-radius sector fallback for both location types without live SSO or OS credentials.

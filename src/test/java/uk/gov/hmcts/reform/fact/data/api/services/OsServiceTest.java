@@ -19,6 +19,7 @@ import uk.gov.hmcts.reform.fact.data.api.entities.PostcodeReference;
 import uk.gov.hmcts.reform.fact.data.api.errorhandling.exceptions.InvalidPostcodeException;
 import uk.gov.hmcts.reform.fact.data.api.errorhandling.exceptions.OsProcessException;
 import uk.gov.hmcts.reform.fact.data.api.os.OsData;
+import uk.gov.hmcts.reform.fact.data.api.os.OsNamesData;
 import uk.gov.hmcts.reform.fact.data.api.os.OsAddressCoordinates;
 import uk.gov.hmcts.reform.fact.data.api.os.OsDpa;
 import uk.gov.hmcts.reform.fact.data.api.os.OsHeader;
@@ -40,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -519,6 +521,145 @@ class OsServiceTest {
         assertThat(result.getPostcodeMetadata().isTerminated()).isFalse();
         verify(osFeignClient).getOsAdminPostcodeData("DH1 3RG", "DPA,LPI", "EN", 100, 0);
         verify(osFeignClient).getOsAdminPostcodeData("DH1 3RG", "DPA,LPI", "EN", 100, 100);
+    }
+
+    @Test
+    void shouldAllowManualEntryForExactNamesPostcodeWithoutPlacesOrReferenceResults() {
+        when(osFeignClient.getOsNamesPostcodeData("EH2 4HH", "LOCAL_TYPE:Postcode"))
+            .thenReturn(namesPostcode("eh24hh", "Postcode", 324847.0, 673842.0));
+
+        OsData result = osService.getOsAdminAddressByFullPostcode("EH2 4HH");
+
+        assertThat(result.getResults()).isEmpty();
+        assertThat(result.getPostcodeMetadata().isManualEntryRequired()).isTrue();
+        assertThat(result.getPostcodeMetadata().isLargeUser()).isFalse();
+        assertThat(result.getPostcodeMetadata().isTerminated()).isFalse();
+        verify(osFeignClient, never()).getOsRadiusData(
+            anyString(), anyInt(),
+            anyString(), anyString(),
+            anyInt(), anyString()
+        );
+    }
+
+    @ParameterizedTest
+    @CsvSource({"EH2 4HJ,Postcode,324847,673842", "EH2 4HH,Town,324847,673842",
+        "EH2 4HH,Postcode,,673842", "EH2 4HH,Postcode,324847,NaN",
+        ",Postcode,324847,673842", "EH2 4HH,Postcode,324847,", "EH2 4HH,Postcode,NaN,673842"})
+    void shouldRejectFuzzyOrUnusableNamesMatch(String name, String type, Double x, Double y) {
+        when(osFeignClient.getOsNamesPostcodeData("EH2 4HH", "LOCAL_TYPE:Postcode"))
+            .thenReturn(namesPostcode(name, type, x, y));
+
+        assertThatThrownBy(() -> osService.getOsAdminAddressByFullPostcode("EH2 4HH"))
+            .isInstanceOf(InvalidPostcodeException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSaveManualAddressUsingNearbyDpaOrLpiCoordinates(boolean lpi) {
+        when(osFeignClient.getOsPostcodeData("EH2 4HH"))
+            .thenReturn(OsData.builder().results(List.of()).build());
+        when(osFeignClient.getOsNamesPostcodeData("EH2 4HH", "LOCAL_TYPE:Postcode"))
+            .thenReturn(namesPostcode("EH2 4HH", "Postcode", 324847.0, 673842.0));
+        OsResult nearby = lpi
+            ? OsResult.builder().lpi(OsLpi.builder().lat(55.953).lng(-3.205).build()).build()
+            : OsResult.builder().dpa(OsDpa.builder().lat(55.953).lng(-3.205).build()).build();
+        when(osFeignClient.getOsRadiusData("324847.0,673842.0", 50, "DPA,LPI", "EN", 1, "BNG"))
+            .thenReturn(OsData.builder().results(List.of(nearby)).build());
+
+        Optional<OsAddressCoordinates> result =
+            osService.getOsAdminAddressCoordinates("EH2 4HH", null, null, null);
+
+        assertThat(result).isPresent();
+        assertThat(result.get().getLatitude()).isEqualTo(55.953);
+        assertThat(result.get().getLongitude()).isEqualTo(-3.205);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldUseSectorCoordinatesWhenRadiusHasNoUsableAddress(boolean invalidCoordinates) {
+        when(osFeignClient.getOsNamesPostcodeData("EH2 4HH", "LOCAL_TYPE:Postcode"))
+            .thenReturn(namesPostcode("EH2 4HH", "Postcode", 324847.0, 673842.0));
+        OsData nearby = invalidCoordinates
+            ? OsData.builder().results(List.of(OsResult.builder()
+                .dpa(OsDpa.builder().lat(Double.NaN).lng(-3.205).build()).build())).build()
+            : OsData.builder().results(List.of()).build();
+        when(osFeignClient.getOsRadiusData("324847.0,673842.0", 50, "DPA,LPI", "EN", 1, "BNG"))
+            .thenReturn(nearby);
+        when(osFeignClient.getOsPostcodeDataWithMaxResultsLimit("EH2 4", 1))
+            .thenReturn(createOsData(List.of(123), 55.95, -3.2));
+
+        Optional<OsAddressCoordinates> result =
+            osService.getOsAdminAddressCoordinates("EH2 4HH", null, null, null);
+
+        assertThat(result).isPresent();
+        assertThat(result.get().getLatitude()).isEqualTo(55.95);
+        assertThat(result.get().getLongitude()).isEqualTo(-3.2);
+        verify(osFeignClient).getOsPostcodeDataWithMaxResultsLimit("EH2 4", 1);
+    }
+
+    @Test
+    void shouldRejectManualSaveWhenRadiusAndSectorHaveNoUsableCoordinates() {
+        when(osFeignClient.getOsNamesPostcodeData("EH2 4HH", "LOCAL_TYPE:Postcode"))
+            .thenReturn(namesPostcode("EH2 4HH", "Postcode", 324847.0, 673842.0));
+
+        assertThatThrownBy(() -> osService.getOsAdminAddressCoordinates("EH2 4HH", null, null, null))
+            .isInstanceOf(InvalidPostcodeException.class);
+    }
+
+    @Test
+    void shouldNotAcceptManualPostcodeWhenNamesOnlyReturnsFuzzyMatches() {
+        when(osFeignClient.getOsNamesPostcodeData("EH2 4HH", "LOCAL_TYPE:Postcode"))
+            .thenReturn(namesPostcode("EH2 4HJ", "Postcode", 324847.0, 673842.0));
+
+        assertThatThrownBy(() -> osService.getOsAdminAddressCoordinates("EH2 4HH", null, null, null))
+            .isInstanceOf(InvalidPostcodeException.class);
+    }
+
+    @Test
+    void shouldPropagateNamesServiceFailureWithoutExposingApiKey() {
+        when(osFeignClient.getOsNamesPostcodeData("EH2 4HH", "LOCAL_TYPE:Postcode"))
+            .thenThrow(FeignException.errorStatus("names", Response.builder()
+                .status(503).reason("Unavailable")
+                .request(Request.create(Request.HttpMethod.GET,
+                    "https://api.os.uk/search/names/v1/find?key=" + OS_API_KEY,
+                    Map.of(), null, new RequestTemplate()))
+                .build()));
+
+        assertThatThrownBy(() -> osService.getOsAdminAddressByFullPostcode("EH2 4HH"))
+            .isInstanceOf(OsProcessException.class)
+            .hasMessageNotContaining(OS_API_KEY);
+    }
+
+    @Test
+    void shouldRejectNamesResponseWithoutResults() {
+        when(osFeignClient.getOsNamesPostcodeData("EH2 4HH", "LOCAL_TYPE:Postcode"))
+            .thenReturn(new OsNamesData(null));
+
+        assertThatThrownBy(() -> osService.getOsAdminAddressByFullPostcode("EH2 4HH"))
+            .isInstanceOf(InvalidPostcodeException.class);
+    }
+
+    @Test
+    void shouldPropagateRadiusFailureWithoutExposingApiKeyOrFallingBackToSector() {
+        when(osFeignClient.getOsNamesPostcodeData("EH2 4HH", "LOCAL_TYPE:Postcode"))
+            .thenReturn(namesPostcode("EH2 4HH", "Postcode", 324847.0, 673842.0));
+        when(osFeignClient.getOsRadiusData("324847.0,673842.0", 50, "DPA,LPI", "EN", 1, "BNG"))
+            .thenThrow(FeignException.errorStatus("radius", Response.builder()
+                .status(503).reason("Unavailable")
+                .request(Request.create(Request.HttpMethod.GET,
+                    "https://api.os.uk/search/places/v1/radius?key=" + OS_API_KEY,
+                    Map.of(), null, new RequestTemplate()))
+                .build()));
+
+        assertThatThrownBy(() -> osService.getOsAdminAddressCoordinates("EH2 4HH", null, null, null))
+            .isInstanceOf(OsProcessException.class)
+            .hasMessageContaining("OS Places radius")
+            .hasMessageNotContaining(OS_API_KEY);
+        verify(osFeignClient, never()).getOsPostcodeDataWithMaxResultsLimit(anyString(), anyInt());
+    }
+
+    private OsNamesData namesPostcode(String name, String type, Double x, Double y) {
+        return new OsNamesData(List.of(new OsNamesData.Result(new OsNamesData.Entry(name, type, x, y))));
     }
 
     @Test

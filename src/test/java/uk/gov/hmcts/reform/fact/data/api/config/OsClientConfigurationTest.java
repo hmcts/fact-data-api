@@ -24,6 +24,19 @@ class OsClientConfigurationTest {
     }
 
     @Test
+    void namesRequestsUseNativeGridCoordinatesWithoutOutputProjection() {
+        OsConfigurationProperties properties = new OsConfigurationProperties();
+        properties.setKey("test-api-key");
+        RequestTemplate template = new RequestTemplate();
+        template.uri("/search/names/v1/find");
+
+        new OsClientConfiguration(properties).osRequestInterceptor().apply(template);
+
+        assertThat(template.queries().get("key")).containsExactly("test-api-key");
+        assertThat(template.queries()).doesNotContainKey("output_srs");
+    }
+
+    @Test
     void retryerUsesExpectedBackoffSettings() {
         OsClientConfiguration configuration = new OsClientConfiguration(new OsConfigurationProperties());
 

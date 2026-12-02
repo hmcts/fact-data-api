@@ -82,9 +82,24 @@ class SearchAddressControllerTest {
         mockMvc.perform(get("/search/address/v1/postcode/{postcode}", "SW1A 1AA"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.results").isEmpty())
-            .andExpect(jsonPath("$.postcodeMetadata.length()").value(2))
+            .andExpect(jsonPath("$.postcodeMetadata.length()").value(3))
             .andExpect(jsonPath("$.postcodeMetadata.largeUser").value(largeUser))
             .andExpect(jsonPath("$.postcodeMetadata.terminated").value(terminated));
+    }
+
+    @Test
+    void getRecognisedPostcodeWithoutAddressesIncludesManualEntryMetadata() throws Exception {
+        when(osService.getOsAdminAddressByFullPostcode("EH2 4HH")).thenReturn(OsData.builder()
+            .results(List.of())
+            .postcodeMetadata(OsPostcodeMetadata.builder().manualEntryRequired(true).build())
+            .build());
+
+        mockMvc.perform(get("/search/address/v1/postcode/{postcode}", "EH2 4HH"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.results").isEmpty())
+            .andExpect(jsonPath("$.postcodeMetadata.manualEntryRequired").value(true))
+            .andExpect(jsonPath("$.postcodeMetadata.largeUser").value(false))
+            .andExpect(jsonPath("$.postcodeMetadata.terminated").value(false));
     }
 
     @Test
