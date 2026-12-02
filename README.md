@@ -217,7 +217,7 @@ The app registration is managed outside this repository. Each environment must p
 
 ## Test commands
 
-Run from repository root.
+Run these commands from the repository root.
 
 ```bash
 ./gradlew test
@@ -231,7 +231,7 @@ Notes:
 
 - `integration` uses Testcontainers (`jdbc:tc:postgresql:17`) and needs Docker running.
 - `smoke` targets `TEST_URL` (defaults to `http://localhost:8989`).
-- `functional` also targets `TEST_URL` and needs extra auth env vars; see `src/functionalTest/README.md`.
+- `functional` also targets `TEST_URL` and requires additional authentication environment variables; see `src/functionalTest/README.md`.
 - CI runs `./gradlew check` on push/PR to `master`.
 
 ## Database migrations (Flyway)
