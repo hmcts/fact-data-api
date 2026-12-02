@@ -224,14 +224,10 @@ Run from repository root.
 ./gradlew smoke
 ./gradlew functional
 ./gradlew check
-./gradlew jacocoUnitTestReport
 ```
 
 Notes:
 
-- `jacocoUnitTestReport` runs unit tests and writes unit-only coverage to
-  `build/reports/jacoco/unit/` (HTML and XML). The existing `jacocoTestReport` combines unit and
-  integration execution data; use the unit-only report when assessing the unit coverage of new code.
 - `integration` uses Testcontainers (`jdbc:tc:postgresql:17`) and needs Docker running.
 - `smoke` targets `TEST_URL` (defaults to `http://localhost:8989`).
 - `functional` also targets `TEST_URL` and needs extra auth env vars; see `src/functionalTest/README.md`.

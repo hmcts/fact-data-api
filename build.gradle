@@ -130,19 +130,6 @@ jacocoTestReport {
   }
 }
 
-// Keep unit coverage separate from integration coverage when checking new-code coverage.
-tasks.register('jacocoUnitTestReport', org.gradle.testing.jacoco.tasks.JacocoReport) {
-  dependsOn test
-  executionData layout.buildDirectory.file('jacoco/test.exec')
-  sourceSets sourceSets.main
-  reports {
-    xml.required.set(true)
-    html.required.set(true)
-    xml.outputLocation.set(layout.buildDirectory.file('reports/jacoco/unit/jacocoUnitTestReport.xml'))
-    html.outputLocation.set(layout.buildDirectory.dir('reports/jacoco/unit/html'))
-  }
-}
-
 project.tasks['sonarqube'].dependsOn jacocoTestReport
 
 sonarqube {
