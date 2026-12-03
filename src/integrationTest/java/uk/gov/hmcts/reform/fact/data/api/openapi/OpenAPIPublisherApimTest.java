@@ -52,7 +52,20 @@ class OpenAPIPublisherApimTest {
             .getContentAsByteArray();
         assertTrue(specs.length > 0, "Generated OpenAPI spec should not be empty");
 
-        JsonNode paths = objectMapper.readTree(specs).path("paths");
+        JsonNode document = objectMapper.readTree(specs);
+        JsonNode servers = document.path("servers");
+        assertTrue(
+            StreamSupport.stream(servers.spliterator(), false)
+                .anyMatch(server -> "http://localhost".equals(server.path("url").asText())),
+            "APIM spec should include the HTTP server URL"
+        );
+        assertTrue(
+            StreamSupport.stream(servers.spliterator(), false)
+                .anyMatch(server -> "https://localhost".equals(server.path("url").asText())),
+            "APIM spec should include the HTTPS server URL"
+        );
+
+        JsonNode paths = document.path("paths");
         assertFalse(paths.isEmpty(), "Generated OpenAPI spec should contain APIM paths");
         assertTrue(
             StreamSupport.stream(paths.spliterator(), false).noneMatch(JsonNode::isEmpty),
