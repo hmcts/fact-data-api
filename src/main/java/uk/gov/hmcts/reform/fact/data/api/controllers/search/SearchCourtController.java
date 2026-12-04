@@ -109,6 +109,8 @@ public class SearchCourtController {
     }
 
     @GetMapping("/v1/name")
+    @PreAuthorize("@authService.canView() || @authService.isCmc()")
+    @Tag(name = "apim")
     @Operation(
         summary = "Search courts and service centres by name or address.",
         description = "Retrieve open courts and service centres matching a provided name or address query."
