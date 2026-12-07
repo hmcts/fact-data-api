@@ -43,6 +43,17 @@ class ValidationConstantsTest {
         assertDoesNotMatch(ValidationConstants.JUSTICE_EMAIL_REGEX, "user.name+test@devljustice.gov.uk");
     }
 
+    @Test
+    void shouldAllowEmptyWelshText() {
+        assertMatches(ValidationConstants.WELSH_TEXT_REGEX, "");
+    }
+
+    @Test
+    void shouldAllowWelshText() {
+        assertMatches(ValidationConstants.WELSH_TEXT_REGEX, "Cymru");
+        assertMatches(ValidationConstants.WELSH_TEXT_REGEX, "Gwasanaethau Tlysau Cyfiawnder");
+    }
+
     private static void assertMatches(String regex, String value) {
         assertThat(Pattern.matches(regex, value)).isTrue();
     }
