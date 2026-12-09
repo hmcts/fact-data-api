@@ -282,7 +282,7 @@ wrapper {
 dependencyManagement {
   imports {
     // CVE-2026-89044
-    mavenBom 'io.netty:netty-bom:4.2.21.Final'
+    mavenBom 'io.netty:netty-bom:4.2.22.Final'
   }
 
   dependencies {
