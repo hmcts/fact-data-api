@@ -52,7 +52,7 @@ services:
       - db-data:/var/lib/postgresql/data
 
   fact-storage:
-    image: mcr.microsoft.com/azure-storage/azurite:3.37.0
+    image: mcr.microsoft.com/azure-storage/azurite:3.38.0@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec
     command: azurite-blob --blobHost 0.0.0.0 --blobPort 10000 --location /data
     env_file:
       - ../.env
