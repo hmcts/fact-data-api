@@ -291,7 +291,7 @@ dependencyManagement {
     dependency group: 'com.azure', name: 'azure-core-amqp', version: '2.13.1'
     dependency group: 'com.azure', name: 'azure-core-http-netty', version: '1.18.0'
     dependency group: 'com.azure', name: 'azure-core-management', version: '1.20.1'
-    dependency group: 'com.azure', name: 'azure-identity', version: '1.19.0'
+    dependency group: 'com.azure', name: 'azure-identity', version: '1.19.1'
     dependency group: 'com.microsoft.azure', name: 'msal4j', version: '1.26.1'
 
     // CVE-2026-66257 and related proton-j advisories
