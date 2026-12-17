@@ -2,6 +2,10 @@ terraform {
   backend "azurerm" {}
 
   required_providers {
+    azapi = {
+      source  = "Azure/azapi"
+      version = "2.5.0"
+    }
     azurerm = {
       source  = "hashicorp/azurerm"
       version = "4.81.0"
@@ -25,6 +29,11 @@ provider "azurerm" {
 
 provider "azurerm" {
   features {}
+  alias           = "aks-cftapps"
+  subscription_id = var.cft_subscription_id
+}
+
+provider "azapi" {
   alias           = "aks-cftapps"
   subscription_id = var.cft_subscription_id
 }

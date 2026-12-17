@@ -54,29 +54,53 @@ module "api_mgmt_product" {
   }
 }
 
-module "api_mgmt" {
-  source = "git@github.com:hmcts/cnp-module-api-mgmt-api?ref=master"
+data "azurerm_api_management" "shared" {
+  provider = azurerm.aks-cftapps
 
-  api_mgmt_name = local.apim_name
-  api_mgmt_rg   = local.apim_rg
-  name          = "fact-data-api"
-  revision      = "1"
-  product_id    = module.api_mgmt_product.product_id
-  display_name  = "FACT Data API"
-  path          = "fact"
-  protocols     = ["https", "http"]
-  service_url = var.env == "prod" ? (
-    "https://${var.product}-${var.component}.platform.hmcts.net"
-    ) : (
-    "https://${var.product}-${var.component}.${var.env}.platform.hmcts.net"
-  )
-  swagger_url           = data.http.openapi.response_body
-  content_format        = "openapi+json"
-  subscription_required = false
+  name                = local.apim_name
+  resource_group_name = local.apim_rg
+}
 
-  providers = {
-    azurerm = azurerm.aks-cftapps
+resource "azapi_resource" "api_mgmt" {
+  provider = azapi.aks-cftapps
+
+  type      = "Microsoft.ApiManagement/service/apis@2022-08-01"
+  name      = "fact-data-api;rev=1"
+  parent_id = data.azurerm_api_management.shared.id
+
+  update_headers = {
+    "If-Match" = "*"
   }
+
+  # Send protocols with the import to avoid AzureRM's spec-only update regression.
+  body = {
+    properties = {
+      displayName          = "FACT Data API"
+      apiRevision          = "1"
+      path                 = "fact"
+      protocols            = ["https", "http"]
+      subscriptionRequired = false
+      format               = "openapi+json"
+      value                = data.http.openapi.response_body
+
+      serviceUrl = var.env == "prod" ? (
+        "https://${var.product}-${var.component}.platform.hmcts.net"
+        ) : (
+        "https://${var.product}-${var.component}.${var.env}.platform.hmcts.net"
+      )
+    }
+  }
+}
+
+resource "azurerm_api_management_product_api" "api_mgmt" {
+  provider = azurerm.aks-cftapps
+
+  api_name            = "fact-data-api"
+  api_management_name = local.apim_name
+  resource_group_name = local.apim_rg
+  product_id          = module.api_mgmt_product.product_id
+
+  depends_on = [azapi_resource.api_mgmt]
 }
 
 module "api_mgmt_policy" {
@@ -84,7 +108,7 @@ module "api_mgmt_policy" {
 
   api_mgmt_name          = local.apim_name
   api_mgmt_rg            = local.apim_rg
-  api_name               = module.api_mgmt.name
+  api_name               = "fact-data-api"
   api_policy_xml_content = local.apim_policy
 
   providers = {
@@ -92,6 +116,24 @@ module "api_mgmt_policy" {
   }
 
   depends_on = [
-    module.api_mgmt
+    azapi_resource.api_mgmt
   ]
+}
+
+removed {
+  from = module.api_mgmt.azurerm_api_management_api.api
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+import {
+  to = azapi_resource.api_mgmt
+  id = "${data.azurerm_api_management.shared.id}/apis/fact-data-api;rev=1"
+}
+
+moved {
+  from = module.api_mgmt.azurerm_api_management_product_api.link_to_product[0]
+  to   = azurerm_api_management_product_api.api_mgmt
 }
