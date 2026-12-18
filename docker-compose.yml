@@ -29,7 +29,7 @@ services:
       RUN_DB_MIGRATION_ON_STARTUP: ${RUN_DB_MIGRATION_ON_STARTUP:-true}
       OS_KEY: ${OS_KEY:-}
   fact-database:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     environment:
       POSTGRES_DB: ${DB_NAME:-fact}
       POSTGRES_USER: ${DB_USER:-fact}
@@ -53,7 +53,7 @@ services:
     volumes:
       - azurite-data:/data
   fact-storage-init:
-    image: mcr.microsoft.com/azure-cli
+    image: mcr.microsoft.com/azure-cli@sha256:32a819682322c5479caff119b47bf5d74ee2c745f779220b719046560c37903a
     depends_on:
       fact-storage:
         condition: service_started
