@@ -45,9 +45,18 @@ public class SearchServiceCentreService {
             );
         }
         if (serviceAreaEmpty) {
-            return List.of();
+            return searchPostcodeOnly(postcode, limit);
         }
         return searchWithServiceArea(postcode, serviceArea, limit);
+    }
+
+    private List<ServiceCentreWithDistance> searchPostcodeOnly(String postcode, Integer limit) {
+        OsLocationData osLocationData = osService.getOsLonLatDistrictWithPostcodeReferenceFallback(postcode);
+        return serviceCentreRepository.findNearestServiceCentres(
+            osLocationData.getLatitude(),
+            osLocationData.getLongitude(),
+            limit
+        );
     }
 
     private List<ServiceCentreWithDistance> searchWithServiceArea(String postcode,
