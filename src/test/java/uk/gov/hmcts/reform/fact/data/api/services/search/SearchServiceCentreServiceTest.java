@@ -44,10 +44,10 @@ class SearchServiceCentreServiceTest {
 
     @Test
     void getServiceCentreBySearchParametersReturnsNearestServiceCentresWhenSearchingByPostcodeOnly() {
-       OsLocationData osLocationData = mock(OsLocationData.class);
-       when(osLocationData.getLatitude()).thenReturn(51.5);
-       when(osLocationData.getLongitude()).thenReturn(-0.1);
-       when(osService.getOsLonLatDistrictWithPostcodeReferenceFallback("SW1A 1AA")).thenReturn(osLocationData);
+        OsLocationData osLocationData = mock(OsLocationData.class);
+        when(osLocationData.getLatitude()).thenReturn(51.5);
+        when(osLocationData.getLongitude()).thenReturn(-0.1);
+        when(osService.getOsLonLatDistrictWithPostcodeReferenceFallback("SW1A 1AA")).thenReturn(osLocationData);
 
         List<ServiceCentreWithDistance> expected = List.of(mock(ServiceCentreWithDistance.class));
         when(serviceCentreRepository.findNearestServiceCentres(51.5, -0.1, 10)).thenReturn(expected);
