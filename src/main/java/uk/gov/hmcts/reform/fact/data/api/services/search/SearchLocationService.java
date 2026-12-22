@@ -32,8 +32,8 @@ public class SearchLocationService {
 
     /**
      * Search locations by postcode. Court results preserve the existing search behaviour;
-     * service-centre results are included for service-area searches where the new service-centre
-     * catchment data applies.
+     * service-centre results are included for postcode-only searches (all open service centres by distance)
+     * and for service-area searches where the new service-centre catchment data applies.
      *
      * @param postcode the postcode to search from
      * @param serviceArea optional service area name
