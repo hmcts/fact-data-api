@@ -1,6 +1,5 @@
 package uk.gov.hmcts.reform.fact.data.api.services.search;
 
-import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -26,7 +25,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-@Slf4j
 @ExtendWith(MockitoExtension.class)
 class SearchServiceCentreServiceTest {
 
@@ -43,7 +41,7 @@ class SearchServiceCentreServiceTest {
     private SearchServiceCentreService searchServiceCentreService;
 
     @Test
-    void getServiceCentreBySearchParametersReturnsNearestServiceCentresWhenSearchingByPostcodeOnly() {
+    void getServiceCentresBySearchParametersReturnsNearestServiceCentresWhenSearchingByPostcodeOnly() {
         OsLocationData osLocationData = mock(OsLocationData.class);
         when(osLocationData.getLatitude()).thenReturn(51.5);
         when(osLocationData.getLongitude()).thenReturn(-0.1);
@@ -77,7 +75,7 @@ class SearchServiceCentreServiceTest {
 
         List<ServiceCentreWithDistance> result = searchServiceCentreService.getServiceCentresBySearchParameters(
             "SW1A 1AA",
-            "",
+            "   ",
             null,
             10
         );
