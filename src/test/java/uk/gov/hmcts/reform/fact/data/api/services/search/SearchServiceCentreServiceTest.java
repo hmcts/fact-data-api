@@ -1,5 +1,6 @@
 package uk.gov.hmcts.reform.fact.data.api.services.search;
 
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -22,9 +23,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+@Slf4j
 @ExtendWith(MockitoExtension.class)
 class SearchServiceCentreServiceTest {
 
@@ -41,7 +43,15 @@ class SearchServiceCentreServiceTest {
     private SearchServiceCentreService searchServiceCentreService;
 
     @Test
-    void getServiceCentresBySearchParametersReturnsEmptyWhenSearchingPostcodeOnly() {
+    void getServiceCentreBySearchParametersReturnsNearestServiceCentresWhenSearchingByPostcodeOnly() {
+       OsLocationData osLocationData = mock(OsLocationData.class);
+       when(osLocationData.getLatitude()).thenReturn(51.5);
+       when(osLocationData.getLongitude()).thenReturn(-0.1);
+       when(osService.getOsLonLatDistrictWithPostcodeReferenceFallback("SW1A 1AA")).thenReturn(osLocationData);
+
+        List<ServiceCentreWithDistance> expected = List.of(mock(ServiceCentreWithDistance.class));
+        when(serviceCentreRepository.findNearestServiceCentres(51.5, -0.1, 10)).thenReturn(expected);
+
         List<ServiceCentreWithDistance> result = searchServiceCentreService.getServiceCentresBySearchParameters(
             "SW1A 1AA",
             null,
@@ -49,25 +59,33 @@ class SearchServiceCentreServiceTest {
             10
         );
 
-        assertThat(result).isEmpty();
-        verifyNoInteractions(osService);
-        verifyNoInteractions(serviceAreaService);
-        verifyNoInteractions(serviceCentreRepository);
+        assertThat(result).isEqualTo(expected);
+        verify(serviceCentreRepository).findNearestServiceCentres(51.5, -0.1, 10);
+        verifyNoMoreInteractions(serviceCentreRepository);
+        verifyNoMoreInteractions(serviceAreaService);
     }
 
     @Test
-    void getServiceCentresBySearchParametersReturnsEmptyWhenServiceAreaIsBlank() {
+    void getServiceCentresBySearchParametersTreatBlankServiceAreaAsPostcodeOnly() {
+        OsLocationData osLocationData = mock(OsLocationData.class);
+        when(osLocationData.getLatitude()).thenReturn(51.5);
+        when(osLocationData.getLongitude()).thenReturn(-0.1);
+        when(osService.getOsLonLatDistrictWithPostcodeReferenceFallback("SW1A 1AA")).thenReturn(osLocationData);
+
+        List<ServiceCentreWithDistance> expected = List.of(mock(ServiceCentreWithDistance.class));
+        when(serviceCentreRepository.findNearestServiceCentres(51.5, -0.1, 10)).thenReturn(expected);
+
         List<ServiceCentreWithDistance> result = searchServiceCentreService.getServiceCentresBySearchParameters(
             "SW1A 1AA",
-            "   ",
+            "",
             null,
             10
         );
 
-        assertThat(result).isEmpty();
-        verifyNoInteractions(osService);
-        verifyNoInteractions(serviceAreaService);
-        verifyNoInteractions(serviceCentreRepository);
+        assertThat(result).isEqualTo(expected);
+        verify(serviceCentreRepository).findNearestServiceCentres(51.5, -0.1, 10);
+        verifyNoMoreInteractions(serviceCentreRepository);
+        verifyNoMoreInteractions(serviceAreaService);
     }
 
     @Test
