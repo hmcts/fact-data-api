@@ -41,6 +41,7 @@ module "postgresql" {
   common_tags                    = var.common_tags
   business_area                  = "cft"
   pgsql_version                  = "17"
+  pgsql_sku                      = var.pg_sku
   admin_user_object_id           = var.jenkins_AAD_objectId
   force_user_permissions_trigger = "1"
   pgsql_server_configuration = [{
